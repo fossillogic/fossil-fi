@@ -46,9 +46,9 @@ FOSSIL_TEARDOWN(c_style_suite) {
 // Test: Resetting a style restores terminal defaults
 FOSSIL_TEST(c_test_style_reset) {
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_RED,
-        FOSSIL_FI_COLOR_BLUE,
-        FOSSIL_FI_ATTR_BOLD | FOSSIL_FI_ATTR_UNDERLINE
+        .fg = FOSSIL_FI_COLOR_RED,
+        .bg = FOSSIL_FI_COLOR_BLUE,
+        .attrs = FOSSIL_FI_ATTR_BOLD | FOSSIL_FI_ATTR_UNDERLINE
     };
 
     fossil_fi_style_reset(&style);
@@ -61,9 +61,9 @@ FOSSIL_TEST(c_test_style_reset) {
 // Test: A style is converted to an ANSI sequence
 FOSSIL_TEST(c_test_style_to_ansi) {
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_RED,
-        FOSSIL_FI_COLOR_BLUE,
-        FOSSIL_FI_ATTR_BOLD
+        .fg = FOSSIL_FI_COLOR_RED,
+        .bg = FOSSIL_FI_COLOR_BLUE,
+        .attrs = FOSSIL_FI_ATTR_BOLD
     };
     char buffer[64] = {0};
     int32_t result = fossil_fi_style_to_ansi(&style, buffer, sizeof(buffer));

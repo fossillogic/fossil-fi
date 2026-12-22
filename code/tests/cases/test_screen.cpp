@@ -47,10 +47,11 @@ FOSSIL_TEARDOWN(cpp_screen_suite) {
 FOSSIL_TEST(cpp_test_screen_clear) {
     fossil::fi::Terminal terminal;
     fossil::fi::Screen screen(terminal);
-    fossil_fi_cell_t fill = {
-        'X',
-        { FOSSIL_FI_COLOR_RED, FOSSIL_FI_COLOR_BLUE, FOSSIL_FI_ATTR_BOLD }
-    };
+    fossil_fi_cell_t fill{};
+    fill.codepoint = 'X';
+    fill.style.fg = FOSSIL_FI_COLOR_RED;
+    fill.style.bg = FOSSIL_FI_COLOR_BLUE;
+    fill.style.attrs = FOSSIL_FI_ATTR_BOLD;
     fossil_fi_screen_t *handle = screen.handle();
     fossil_fi_cell_t front_before = handle->front[0];
 
@@ -72,10 +73,11 @@ FOSSIL_TEST(cpp_test_screen_clear) {
 FOSSIL_TEST(cpp_test_screen_put) {
     fossil::fi::Terminal terminal;
     fossil::fi::Screen screen(terminal);
-    fossil_fi_cell_t cell = {
-        'A',
-        { FOSSIL_FI_COLOR_GREEN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD }
-    };
+    fossil_fi_cell_t cell{};
+    cell.codepoint = 'A';
+    cell.style.fg = FOSSIL_FI_COLOR_GREEN;
+    cell.style.bg = FOSSIL_FI_COLOR_DEFAULT;
+    cell.style.attrs = FOSSIL_FI_ATTR_BOLD;
 
     screen.put(0, 0, cell);
 
@@ -88,10 +90,11 @@ FOSSIL_TEST(cpp_test_screen_put) {
 FOSSIL_TEST(cpp_test_screen_put_bounds) {
     fossil::fi::Terminal terminal;
     fossil::fi::Screen screen(terminal);
-    fossil_fi_cell_t cell = {
-        'B',
-        { FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_COLOR_DEFAULT, 0 }
-    };
+    fossil_fi_cell_t cell{};
+    cell.codepoint = 'B';
+    cell.style.fg = FOSSIL_FI_COLOR_DEFAULT;
+    cell.style.bg = FOSSIL_FI_COLOR_DEFAULT;
+    cell.style.attrs = 0;
     fossil_fi_screen_t *handle = screen.handle();
     fossil_fi_cell_t original = handle->back[0];
 

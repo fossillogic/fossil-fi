@@ -13,7 +13,8 @@ fossil_fi_lib = library('fossil_fi',
         'window.c',
         'widget.c',
         'layout.c',
-        'canvas.c'
+        'canvas.c',
+        'animation.c'
     ),
     install: true,
     dependencies: [cc.find_library('m', required: false)],

@@ -34,7 +34,7 @@ Add the `fossil-fi.wrap` file in your `subprojects` directory and include the fo
 ```ini
 [wrap-git]
 url = https://github.com/fossillogic/fossil-fi.git
-revision = v0.1.0
+revision = v1.0.1
 
 [provide]
 dependency_names = fossil-fi

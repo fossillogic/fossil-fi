@@ -50,7 +50,8 @@ FOSSIL_TEST(c_test_screen_clear) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_cell_t fill = {
         'X',
-        { FOSSIL_FI_COLOR_RED, FOSSIL_FI_COLOR_BLUE, FOSSIL_FI_ATTR_BOLD }
+                { .fg = FOSSIL_FI_COLOR_RED, .bg = FOSSIL_FI_COLOR_BLUE,
+                    .attrs = FOSSIL_FI_ATTR_BOLD }
     };
 
     memset(front, 0, sizeof(front));
@@ -75,7 +76,8 @@ FOSSIL_TEST(c_test_screen_put) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_cell_t cell = {
         'A',
-        { FOSSIL_FI_COLOR_GREEN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD }
+                { .fg = FOSSIL_FI_COLOR_GREEN, .bg = FOSSIL_FI_COLOR_DEFAULT,
+                    .attrs = FOSSIL_FI_ATTR_BOLD }
     };
 
     screen.rows = 2;
@@ -110,7 +112,9 @@ FOSSIL_TEST(c_test_screen_puts) {
     fossil_fi_cell_t back[3] = {0};
     fossil_fi_screen_t screen = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_CYAN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_UNDERLINE
+        .fg = FOSSIL_FI_COLOR_CYAN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_UNDERLINE
     };
 
     screen.rows = 1;

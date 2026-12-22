@@ -45,6 +45,12 @@ static fossil_fi_terminal_platform_state_t *terminal_state(fossil_fi_terminal_t 
 int32_t fossil_fi_terminal_init(fossil_fi_terminal_t *this_term)
 {
     if (!this_term) return -1;
+
+    /* Re-initialising an existing instance must not discard an active raw
+     * mode or leak the platform state allocated by the previous init. */
+    if (this_term->platform)
+        fossil_fi_terminal_shutdown(this_term);
+
     memset(this_term, 0, sizeof(*this_term));
     fossil_fi_terminal_platform_state_t *state =
         (fossil_fi_terminal_platform_state_t *)calloc(1, sizeof(*state));

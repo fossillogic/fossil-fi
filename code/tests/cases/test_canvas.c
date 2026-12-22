@@ -68,7 +68,9 @@ FOSSIL_TEST(c_test_canvas_default_style) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_GREEN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD
+        .fg = FOSSIL_FI_COLOR_GREEN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_BOLD
     };
 
     screen.rows = 1;
@@ -92,7 +94,9 @@ FOSSIL_TEST(c_test_canvas_put) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_GREEN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD
+        .fg = FOSSIL_FI_COLOR_GREEN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_BOLD
     };
 
     screen.rows = 2;
@@ -114,7 +118,9 @@ FOSSIL_TEST(c_test_canvas_lines) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_CYAN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_UNDERLINE
+        .fg = FOSSIL_FI_COLOR_CYAN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_UNDERLINE
     };
 
     screen.rows = 3;
@@ -140,7 +146,9 @@ FOSSIL_TEST(c_test_canvas_rect) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_RED, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD
+        .fg = FOSSIL_FI_COLOR_RED,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_BOLD
     };
 
     screen.rows = 4;
@@ -167,7 +175,9 @@ FOSSIL_TEST(c_test_canvas_text) {
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};
     fossil_fi_style_t style = {
-        FOSSIL_FI_COLOR_CYAN, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_UNDERLINE
+        .fg = FOSSIL_FI_COLOR_CYAN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_UNDERLINE
     };
 
     screen.rows = 1;
@@ -189,8 +199,22 @@ FOSSIL_TEST(c_test_canvas_blit) {
     fossil_fi_cell_t back[4];
     for (int i = 0; i < 4; ++i) back[i].codepoint = 0xDEAD;
     fossil_fi_cell_t source[2] = {
-        { 'X', { FOSSIL_FI_COLOR_RED, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_BOLD } },
-        { 'Y', { FOSSIL_FI_COLOR_BLUE, FOSSIL_FI_COLOR_DEFAULT, FOSSIL_FI_ATTR_UNDERLINE } }
+        {
+            .codepoint = 'X',
+            .style = {
+                .fg = FOSSIL_FI_COLOR_RED,
+                .bg = FOSSIL_FI_COLOR_DEFAULT,
+                .attrs = FOSSIL_FI_ATTR_BOLD
+            }
+        },
+        {
+            .codepoint = 'Y',
+            .style = {
+                .fg = FOSSIL_FI_COLOR_BLUE,
+                .bg = FOSSIL_FI_COLOR_DEFAULT,
+                .attrs = FOSSIL_FI_ATTR_UNDERLINE
+            }
+        }
     };
     fossil_fi_screen_t screen = {0};
     fossil_fi_canvas_t canvas = {0};

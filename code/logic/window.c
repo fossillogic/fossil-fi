@@ -169,6 +169,7 @@ void fossil_fi_window_hide(fossil_fi_window_t *win)
     if (!win) return;
     win->visible = false;
     if (fossil_fi_focused_window == win) fossil_fi_focused_window = NULL;
+    if (fossil_fi_modal_window == win) fossil_fi_modal_window = NULL;
 }
 
 void fossil_fi_window_focus(fossil_fi_window_t *win)
@@ -267,6 +268,9 @@ void fossil_fi_window_draw(fossil_fi_window_t *win, fossil_fi_screen_t *screen)
         /* title */
         if (win->title) {
             cell.style = win->title_style;
+            cell.codepoint = ' ';
+            for (int i = 1; i < win->width - 1; ++i)
+                fossil_fi_window_put(screen, win->y, win->x + i, &cell);
             int tx = win->x + 2;
             for (const char *p = win->title; *p && tx < win->x + win->width - 2; ++p, ++tx) {
                 cell.codepoint = (uint32_t)(unsigned char)*p;
@@ -299,22 +303,29 @@ void fossil_fi_window_draw_all(fossil_fi_screen_t *screen)
         fossil_fi_window_draw(fossil_fi_modal_window, screen);
         return;
     }
-    /* Repeatedly select the next z value without allocating or reordering nodes. */
+    /* Draw every window at a z level before advancing, including z ties. */
     bool have_previous = false;
     int32_t previous_z = 0;
     size_t remaining = 0;
     for (fossil_fi_window_node_t *n = fossil_fi_windows; n; n = n->next)
         ++remaining;
     for (size_t drawn = 0; drawn < remaining; ++drawn) {
-        fossil_fi_window_t *next = NULL;
+        bool have_next_z = false;
+        int32_t next_z = 0;
         for (fossil_fi_window_node_t *n = fossil_fi_windows; n; n = n->next) {
             fossil_fi_window_t *candidate = n->window;
             if ((!have_previous || candidate->z > previous_z) &&
-                (!next || candidate->z < next->z)) next = candidate;
+                (!have_next_z || candidate->z < next_z)) {
+                next_z = candidate->z;
+                have_next_z = true;
+            }
         }
-        if (!next) break;
-        fossil_fi_window_draw(next, screen);
-        previous_z = next->z;
+        if (!have_next_z) break;
+        for (fossil_fi_window_node_t *n = fossil_fi_windows; n; n = n->next) {
+            if (n->window->z == next_z)
+                fossil_fi_window_draw(n->window, screen);
+        }
+        previous_z = next_z;
         have_previous = true;
     }
 }

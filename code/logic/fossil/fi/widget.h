@@ -30,8 +30,65 @@ typedef enum {
     FOSSIL_FI_WIDGET_LIST,      /**< Item list; compatibility payload is caller-owned. */
     FOSSIL_FI_WIDGET_INPUT,     /**< Single-line text input buffer. */
     FOSSIL_FI_WIDGET_CHECKBOX,  /**< Toggle control with an owned text label. */
-    FOSSIL_FI_WIDGET_MENU       /**< Menu choice list; compatibility payload is caller-owned. */
+    FOSSIL_FI_WIDGET_MENU,      /**< Menu choice list; compatibility payload is caller-owned. */
+    FOSSIL_FI_WIDGET_TEXTBOX,   /**< Scrollable, optionally word-wrapped multi-line text. */
+    FOSSIL_FI_WIDGET_SCROLLBAR, /**< Vertical or horizontal viewport scrollbar. */
+    FOSSIL_FI_WIDGET_DIALOG,    /**< Modal title/message dialog with buttons. */
+    FOSSIL_FI_WIDGET_TABLE,     /**< Headered, selectable grid or table. */
+    FOSSIL_FI_WIDGET_RADIO,     /**< Mutually exclusive radio-option group. */
+    FOSSIL_FI_WIDGET_SLIDER,    /**< Numeric keyboard/mouse-adjustable slider. */
+    FOSSIL_FI_WIDGET_STATUSBAR, /**< Bottom/top fixed status region. */
+    FOSSIL_FI_WIDGET_TOOLBAR,   /**< Top/bottom fixed action region. */
+    FOSSIL_FI_WIDGET_TABS,      /**< Tab strip with notebook panels. */
+    FOSSIL_FI_WIDGET_TREE,      /**< Expandable outline/tree nodes. */
+    FOSSIL_FI_WIDGET_GAUGE,     /**< Determinate or indeterminate gauge. */
+    FOSSIL_FI_WIDGET_SPINNER,   /**< Indeterminate animated progress indicator. */
+    FOSSIL_FI_WIDGET_PROMPT     /**< Message + single-line input + OK/Cancel. */
 } fossil_fi_widget_type_t;
+
+/** Orientation for scrollbars and related controls. */
+typedef enum {
+    FOSSIL_FI_SCROLLBAR_VERTICAL = 0,
+    FOSSIL_FI_SCROLLBAR_HORIZONTAL
+} fossil_fi_scrollbar_orientation_t;
+
+/** Standard button sets for modal dialogs. */
+typedef enum {
+    FOSSIL_FI_DIALOG_OK = 0,
+    FOSSIL_FI_DIALOG_OK_CANCEL,
+    FOSSIL_FI_DIALOG_YES_NO,
+    FOSSIL_FI_DIALOG_YES_NO_CANCEL
+} fossil_fi_dialog_buttons_t;
+
+/** Result selected by a dialog. */
+typedef enum {
+    FOSSIL_FI_DIALOG_RESULT_NONE = 0,
+    FOSSIL_FI_DIALOG_RESULT_OK,
+    FOSSIL_FI_DIALOG_RESULT_CANCEL,
+    FOSSIL_FI_DIALOG_RESULT_YES,
+    FOSSIL_FI_DIALOG_RESULT_NO
+} fossil_fi_dialog_result_t;
+
+/** Frame drawing styles for a more dimensional ("3D") look. */
+typedef enum {
+    FOSSIL_FI_FRAME_ASCII = 0,   /**< Classic + - | corners. */
+    FOSSIL_FI_FRAME_SINGLE,      /**< Light box-drawing ┌─┐│└┘. */
+    FOSSIL_FI_FRAME_DOUBLE,      /**< Double-line ╔═╗║╚╝. */
+    FOSSIL_FI_FRAME_ROUNDED,     /**< Rounded ╭─╮│╰╯. */
+    FOSSIL_FI_FRAME_HEAVY,       /**< Heavy ┏━┓┃┗┛. */
+    FOSSIL_FI_FRAME_SHADOWED     /**< Single-line frame plus dim shadow. */
+} fossil_fi_frame_style_t;
+
+
+/** A caller-owned/retained tree node used by the tree widget. */
+typedef struct fossil_fi_tree_node {
+    const char *text;
+    bool expanded;
+    bool selected;
+    struct fossil_fi_tree_node *parent;
+    struct fossil_fi_tree_node *children;
+    int child_count;
+} fossil_fi_tree_node_t;
 
 typedef struct fossil_fi_widget fossil_fi_widget_t;
 
@@ -42,7 +99,8 @@ typedef struct fossil_fi_widget fossil_fi_widget_t;
  * gate drawing and event handling, while `focused` changes presentation (and
  * may be bold).  Only the union member corresponding to `type` is active.
  * Widget constructors own and destroy their documented text/buffer fields;
- * list and menu item arrays remain caller-owned for compatibility.
+ * list, menu, table, radio, tabs, and tree payload arrays remain caller-owned
+ * unless a constructor documentation explicitly says otherwise.
  */
 struct fossil_fi_widget {
     fossil_fi_widget_type_t type; /**< Active widget type and union member. */
@@ -61,8 +119,222 @@ struct fossil_fi_widget {
         struct { char *buffer; size_t capacity; size_t length; int cursor; } input; /**< Owned text-buffer metadata. */
         struct { char *text; bool checked; } checkbox; /**< Owned text and toggle state. */
         struct { char **items; int count; int selected; } menu; /**< Caller-owned compatibility data. */
+        struct { char *buffer; size_t capacity; size_t length; int cursor; int scroll_x; int scroll_y; bool word_wrap; } textbox;
+        struct { fossil_fi_scrollbar_orientation_t orientation; int value; int max; int viewport; bool horizontal; } scrollbar;
+        struct {
+            char *title;                          /**< Owned dialog title. */
+            char *message;                        /**< Owned dialog message body. */
+            fossil_fi_dialog_buttons_t buttons;   /**< Preset button set when custom_count == 0. */
+            fossil_fi_dialog_result_t result;     /**< Last confirmed result. */
+            bool modal;                           /**< Application-defined modal flag. */
+            int selected;                         /**< Currently highlighted button index. */
+            char **custom_labels;                 /**< Optional caller-owned multi-option labels. */
+            int custom_count;                     /**< Number of custom labels; 0 uses presets. */
+        } dialog;
+        struct { char **headers; char ***rows; int column_count; int row_count; int selected_row; int selected_column; int sort_column; bool sort_ascending; } table;
+        struct { char **labels; int count; int selected; } radio;
+        struct { int value; int min; int max; int step; bool mouse_enabled; } slider;
+        struct { char *text; } statusbar;
+        struct { char **items; int count; int selected; } toolbar;
+        struct { char **titles; int count; int selected; } tabs;
+        struct { fossil_fi_tree_node_t *root; int selected; int scroll_y; } tree;
+        struct { int value; int max; int frame; bool indeterminate; } gauge;
+        struct { int frame; } spinner; /**< Current spinner frame index. */
+        struct {
+            char *message;                        /**< Owned prompt message. */
+            char *buffer;                         /**< Owned input buffer. */
+            size_t capacity;                      /**< Buffer capacity. */
+            size_t length;                        /**< Current text length. */
+            int cursor;                           /**< Cursor position in buffer. */
+            bool password;                        /**< Mask input characters when true. */
+            fossil_fi_dialog_result_t result;     /**< OK or CANCEL when confirmed. */
+            int selected;                         /**< 0 = OK, 1 = Cancel. */
+        } prompt;
     } data;
 };
+
+/**
+ * @brief Create a text box widget with an owned text buffer.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Text-box width in cells.
+ * @param height Text-box height in cells.
+ * @param text Initial null-terminated text, or null for an empty text box.
+ * @param word_wrap Whether text wraps at the text-box boundary.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_textbox_create(fossil_fi_widget_t *w,
+                                        int x, int y, int width, int height,
+                                        const char *text, bool word_wrap);
+
+/**
+ * @brief Create a scrollbar widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Scrollbar width in cells.
+ * @param height Scrollbar height in cells.
+ * @param orientation Scrollbar orientation.
+ * @param max Maximum scroll value.
+ * @param viewport Number of visible content units.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_scrollbar_create(fossil_fi_widget_t *w,
+                                          int x, int y, int width, int height,
+                                          fossil_fi_scrollbar_orientation_t orientation,
+                                          int max, int viewport);
+
+/**
+ * @brief Create a dialog widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Dialog width in cells.
+ * @param height Dialog height in cells.
+ * @param title Dialog title text.
+ * @param message Dialog message text.
+ * @param buttons Buttons to display in the dialog.
+ * @param modal Whether the dialog blocks interaction with other widgets.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_dialog_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width, int height,
+                                       const char *title, const char *message,
+                                       fossil_fi_dialog_buttons_t buttons,
+                                       bool modal);
+
+/**
+ * @brief Create a table widget from caller-owned headers and rows.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Table width in cells.
+ * @param height Table height in cells.
+ * @param headers Array of column header strings.
+ * @param rows Two-dimensional array of row-cell strings.
+ * @param column_count Number of columns.
+ * @param row_count Number of rows.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_table_create(fossil_fi_widget_t *w,
+                                      int x, int y, int width, int height,
+                                      char **headers, char ***rows,
+                                      int column_count, int row_count);
+
+/**
+ * @brief Create a radio-button group widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param labels Caller-owned array of option labels.
+ * @param count Number of labels.
+ * @param selected Initially selected option index.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_radio_create(fossil_fi_widget_t *w,
+                                      int x, int y,
+                                      char **labels, int count, int selected);
+
+/**
+ * @brief Create a slider widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Slider width in cells.
+ * @param min Minimum slider value.
+ * @param max Maximum slider value.
+ * @param value Initial slider value.
+ * @param step Increment used for value changes.
+ * @param mouse_enabled Whether mouse interaction is enabled.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_slider_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width,
+                                       int min, int max, int value, int step,
+                                       bool mouse_enabled);
+
+/**
+ * @brief Create a status-bar widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Status-bar width in cells.
+ * @param text Initial status text.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_statusbar_create(fossil_fi_widget_t *w,
+                                          int x, int y, int width,
+                                          const char *text);
+
+/**
+ * @brief Create a toolbar widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Toolbar width in cells.
+ * @param items Caller-owned array of toolbar item strings.
+ * @param count Number of toolbar items.
+ * @param selected Initially selected item index.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_toolbar_create(fossil_fi_widget_t *w,
+                                        int x, int y, int width,
+                                        char **items, int count, int selected);
+
+/**
+ * @brief Create a tab widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Tab widget width in cells.
+ * @param height Tab widget height in cells.
+ * @param titles Caller-owned array of tab titles.
+ * @param count Number of tabs.
+ * @param selected Initially selected tab index.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_tabs_create(fossil_fi_widget_t *w,
+                                     int x, int y, int width, int height,
+                                     char **titles, int count, int selected);
+
+/**
+ * @brief Create a tree widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Tree width in cells.
+ * @param height Tree height in cells.
+ * @param root Root node of the tree.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_tree_create(fossil_fi_widget_t *w,
+                                     int x, int y, int width, int height,
+                                     fossil_fi_tree_node_t *root);
+
+/**
+ * @brief Create a gauge widget.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Gauge width in cells.
+ * @param max Maximum gauge value.
+ * @param indeterminate Whether the gauge shows indeterminate progress.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_gauge_create(fossil_fi_widget_t *w,
+                                      int x, int y, int width,
+                                      int max, bool indeterminate);
+
+/**
+ * @brief Create a spinner widget at a screen position.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @return 0 on success, or -1 for a null widget or allocation failure.
+ */
+int32_t fossil_fi_widget_spinner_create(fossil_fi_widget_t *w,
+                                        int x, int y);
 
 /**
  * @brief Create an owned text label at a screen position.
@@ -179,6 +451,50 @@ void fossil_fi_widget_draw_frame(fossil_fi_screen_t *screen,
                                  const fossil_fi_style_t *style);
 
 /**
+ * @brief Draw a widget frame using a named frame style (optional shadow).
+ * @param screen Destination screen.
+ * @param w Widget whose bounds define the frame.
+ * @param style Base style for frame cells.
+ * @param frame_style Box-drawing / ASCII / shadowed variant.
+ * @param shadow When true (or frame_style is SHADOWED), draw a dim offset shadow.
+ * @return Nothing. Frames are omitted unless width and height are at least 2.
+ */
+void fossil_fi_widget_draw_frame_ex(fossil_fi_screen_t *screen,
+                                    const fossil_fi_widget_t *w,
+                                    const fossil_fi_style_t *style,
+                                    fossil_fi_frame_style_t frame_style,
+                                    bool shadow);
+
+/**
+ * @brief Assign caller-owned custom multi-option labels to a dialog.
+ * @param w Dialog widget to update; null or non-dialog is ignored.
+ * @param labels Array of option strings; null clears custom labels.
+ * @param count Number of labels; values < 1 clear custom labels.
+ * @return 0 on success, -1 for invalid widget type.
+ * @note Labels remain caller-owned. selected is clamped to a valid index.
+ */
+int32_t fossil_fi_widget_dialog_set_options(fossil_fi_widget_t *w,
+                                            char **labels, int count);
+
+/**
+ * @brief Create a prompt dialog (message + input + OK/Cancel).
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Prompt width in cells; must be at least 10.
+ * @param height Prompt height in cells; must be at least 5.
+ * @param message Prompt message text to copy, or null.
+ * @param default_text Initial input text to copy, or null.
+ * @param password When true, draw input characters as '*'.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_prompt_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width, int height,
+                                       const char *message,
+                                       const char *default_text,
+                                       bool password);
+
+/**
  * @brief Display a simple terminal menu and return the zero-based choice index.
  * @param prompt Prompt text shown before choices; null omits the prompt.
  * @param choices Array of null-terminated choice strings; null entries render empty.
@@ -211,44 +527,328 @@ namespace fossil::fi {
 
     class Widget {
     public:
-        /** Initialize a label; text is copied by the C API and owned until destroy. */
+        /**
+         * @brief Initialize a text box with an owned text buffer.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Text-box width.
+         * @param height Text-box height.
+         * @param text Initial text.
+         * @param word_wrap Whether to wrap text at the widget boundary.
+         * @return Status code from the C API.
+         */
+        static int32_t textbox(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                               const std::string& text, bool word_wrap) {
+            return fossil_fi_widget_textbox_create(&w, x, y, width, height,
+                                                   text.c_str(), word_wrap);
+        }
+
+        /**
+         * @brief Initialize a scrollbar.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Scrollbar width.
+         * @param height Scrollbar height.
+         * @param orientation Scrollbar orientation.
+         * @param max Maximum scroll value.
+         * @param viewport Number of visible items.
+         * @return Status code from the C API.
+         */
+        static int32_t scrollbar(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                                 fossil_fi_scrollbar_orientation_t orientation,
+                                 int max, int viewport) {
+            return fossil_fi_widget_scrollbar_create(&w, x, y, width, height,
+                                                     orientation, max, viewport);
+        }
+
+        /**
+         * @brief Initialize a dialog.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Dialog width.
+         * @param height Dialog height.
+         * @param title Dialog title.
+         * @param message Dialog message.
+         * @param buttons Buttons to display.
+         * @param modal Whether the dialog blocks interaction with other widgets.
+         * @return Status code from the C API.
+         */
+        static int32_t dialog(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                              const std::string& title, const std::string& message,
+                              fossil_fi_dialog_buttons_t buttons, bool modal) {
+            return fossil_fi_widget_dialog_create(&w, x, y, width, height,
+                                                  title.c_str(), message.c_str(),
+                                                  buttons, modal);
+        }
+
+        /**
+         * @brief Initialize a table from caller-owned headers and rows.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Table width.
+         * @param height Table height.
+         * @param headers Array of column headers.
+         * @param rows Array of row data arrays.
+         * @param column_count Number of columns.
+         * @param row_count Number of rows.
+         * @return Status code from the C API.
+         */
+        static int32_t table(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                             char** headers, char*** rows,
+                             int column_count, int row_count) {
+            return fossil_fi_widget_table_create(&w, x, y, width, height,
+                                                 headers, rows, column_count, row_count);
+        }
+
+        /**
+         * @brief Initialize a radio-button group from caller-owned labels.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param labels Array of option labels.
+         * @param count Number of labels.
+         * @param selected Initially selected option index.
+         * @return Status code from the C API.
+         */
+        static int32_t radio(fossil_fi_widget_t& w, int x, int y,
+                             char** labels, int count, int selected) {
+            return fossil_fi_widget_radio_create(&w, x, y, labels, count, selected);
+        }
+
+        /**
+         * @brief Initialize a slider.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Slider width.
+         * @param min Minimum value.
+         * @param max Maximum value.
+         * @param value Initial value.
+         * @param step Value change per adjustment.
+         * @param mouse_enabled Whether mouse input is enabled.
+         * @return Status code from the C API.
+         */
+        static int32_t slider(fossil_fi_widget_t& w, int x, int y, int width,
+                              int min, int max, int value, int step,
+                              bool mouse_enabled) {
+            return fossil_fi_widget_slider_create(&w, x, y, width, min, max, value,
+                                                  step, mouse_enabled);
+        }
+
+        /**
+         * @brief Initialize a status-bar widget.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Status-bar width.
+         * @param text Text to display.
+         * @return Status code from the C API.
+         */
+        static int32_t statusbar(fossil_fi_widget_t& w, int x, int y, int width,
+                                 const std::string& text) {
+            return fossil_fi_widget_statusbar_create(&w, x, y, width, text.c_str());
+        }
+
+        /**
+         * @brief Initialize a toolbar from caller-owned items.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Toolbar width.
+         * @param items Array of item labels.
+         * @param count Number of items.
+         * @param selected Initially selected item index.
+         * @return Status code from the C API.
+         */
+        static int32_t toolbar(fossil_fi_widget_t& w, int x, int y, int width,
+                               char** items, int count, int selected) {
+            return fossil_fi_widget_toolbar_create(&w, x, y, width,
+                                                   items, count, selected);
+        }
+
+        /**
+         * @brief Initialize a tab widget from caller-owned titles.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Tab-widget width.
+         * @param height Tab-widget height.
+         * @param titles Array of tab titles.
+         * @param count Number of tabs.
+         * @param selected Initially selected tab index.
+         * @return Status code from the C API.
+         */
+        static int32_t tabs(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                            char** titles, int count, int selected) {
+            return fossil_fi_widget_tabs_create(&w, x, y, width, height,
+                                                titles, count, selected);
+        }
+
+        /**
+         * @brief Initialize a tree widget.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Tree width.
+         * @param height Tree height.
+         * @param root Root tree node.
+         * @return Status code from the C API.
+         */
+        static int32_t tree(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                            fossil_fi_tree_node_t* root) {
+            return fossil_fi_widget_tree_create(&w, x, y, width, height, root);
+        }
+
+        /**
+         * @brief Initialize a gauge widget.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Gauge width.
+         * @param max Maximum gauge value.
+         * @param indeterminate Whether the gauge should show indeterminate activity.
+         * @return Status code from the C API.
+         */
+        static int32_t gauge(fossil_fi_widget_t& w, int x, int y, int width,
+                             int max, bool indeterminate) {
+            return fossil_fi_widget_gauge_create(&w, x, y, width, max, indeterminate);
+        }
+
+        /**
+         * @brief Initialize a spinner widget.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @return Status code from the C API.
+         */
+        static int32_t spinner(fossil_fi_widget_t& w, int x, int y) {
+            return fossil_fi_widget_spinner_create(&w, x, y);
+        }
+
+        /**
+         * @brief Initialize a label; text is copied and owned until destroy.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param text Label text.
+         * @return Status code from the C API.
+         */
         static int32_t label(fossil_fi_widget_t& w, int x, int y, const std::string& text) {
             return fossil_fi_widget_label_create(&w, x, y, text.c_str());
         }
-        /** Initialize a button; width must be at least 4. */
+
+        /**
+         * @brief Initialize a button; width must be at least 4.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Button width.
+         * @param text Button text.
+         * @return Status code from the C API.
+         */
         static int32_t button(fossil_fi_widget_t& w, int x, int y, int width, const std::string& text) {
             return fossil_fi_widget_button_create(&w, x, y, width, text.c_str());
         }
-        /** Initialize a progress widget; width must be at least 3 and max positive. */
+
+        /**
+         * @brief Initialize a progress widget; width must be at least 3 and max positive.
+         * @param w Widget to initialize.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param width Progress-bar width.
+         * @param max Maximum progress value.
+         * @return Status code from the C API.
+         */
         static int32_t progress(fossil_fi_widget_t& w, int x, int y, int width, int max) {
             return fossil_fi_widget_progress_create(&w, x, y, width, max);
         }
-        /** Destroy a widget and free resources owned by it. */
+
+        /**
+         * @brief Destroy a widget and free resources owned by it.
+         * @param w Widget to destroy.
+         */
         static void destroy(fossil_fi_widget_t& w) { fossil_fi_widget_destroy(&w); }
-        /** Draw a widget when visible, using focus and enabled state for presentation. */
+
+        /**
+         * @brief Draw a widget using focus and enabled state for presentation.
+         * @param w Widget to draw.
+         * @param screen Screen to draw onto.
+         */
         static void draw(fossil_fi_widget_t& w, Screen& screen) {
             fossil_fi_widget_draw(&w, screen.handle());
         }
-        /** Feed an event to a widget and return whether it was consumed. */
+
+        /**
+         * @brief Feed an event to a widget.
+         * @param w Widget that receives the event.
+         * @param ev Event to deliver.
+         * @return true if the widget consumed the event; otherwise false.
+         */
         static bool handle_event(fossil_fi_widget_t& w, const fossil_fi_event_t& ev) {
             return fossil_fi_widget_handle_event(&w, &ev);
         }
-        /** Put a preconstructed styled cell at an int64 screen coordinate. */
+
+        /**
+         * @brief Put a preconstructed styled cell at a screen coordinate.
+         * @param screen Screen to modify.
+         * @param y Vertical coordinate.
+         * @param x Horizontal coordinate.
+         * @param cell Styled cell to write.
+         */
         static void put_cell(fossil_fi_screen_t& screen, int64_t y, int64_t x,
                              const fossil_fi_cell_t& cell) {
             fossil_fi_widget_put_cell(&screen, y, x, &cell);
         }
-        /** Put one Unicode codepoint and style at a screen coordinate. */
+
+        /**
+         * @brief Put one Unicode codepoint and style at a screen coordinate.
+         * @param screen Screen to modify.
+         * @param y Vertical coordinate.
+         * @param x Horizontal coordinate.
+         * @param ch Unicode codepoint to write.
+         * @param style Style to apply.
+         */
         static void put_char(fossil_fi_screen_t& screen, int y, int64_t x,
                              uint32_t ch, const fossil_fi_style_t& style) {
             fossil_fi_widget_put_char(&screen, y, x, ch, &style);
         }
-        /** Draw a bounded rectangular frame using widget dimensions. */
+
+        /**
+         * @brief Draw a bounded rectangular frame using widget dimensions.
+         * @param screen Screen to draw onto.
+         * @param w Widget supplying the frame bounds.
+         * @param style Style to apply to the frame.
+         */
         static void draw_frame(fossil_fi_screen_t& screen, const fossil_fi_widget_t& w,
                                const fossil_fi_style_t& style) {
             fossil_fi_widget_draw_frame(&screen, &w, &style);
         }
-        /** Display a terminal menu and return the zero-based selected index. */
+        static void draw_frame_ex(fossil_fi_screen_t& screen, const fossil_fi_widget_t& w,
+                                  const fossil_fi_style_t& style,
+                                  fossil_fi_frame_style_t frame_style, bool shadow = false) {
+            fossil_fi_widget_draw_frame_ex(&screen, &w, &style, frame_style, shadow);
+        }
+        static int32_t prompt(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                              const std::string& message, const std::string& default_text,
+                              bool password = false) {
+            return fossil_fi_widget_prompt_create(&w, x, y, width, height,
+                                                 message.c_str(), default_text.c_str(),
+                                                 password);
+        }
+        static int32_t dialog_set_options(fossil_fi_widget_t& w, char **labels, int count) {
+            return fossil_fi_widget_dialog_set_options(&w, labels, count);
+        }
+
+        /**
+         * @brief Display a terminal menu and return the selected index.
+         * @param prompt Prompt text to display.
+         * @param choices Menu choices.
+         * @return Zero-based index of the selected choice.
+         */
         static int display_menu(const std::string& prompt,
                                 const std::vector<std::string>& choices) {
             std::vector<const char*> ptrs;
@@ -257,7 +857,11 @@ namespace fossil::fi {
             return fossil_fi_widget_display_menu(prompt.c_str(), ptrs.data(),
                                                 static_cast<int>(ptrs.size()));
         }
-        /** Display a clamped 0--100 percent terminal progress bar. */
+
+        /**
+         * @brief Display a clamped 0--100 percent terminal progress bar.
+         * @param progress Percentage to display; clamped to 0 through 100.
+         */
         static void show_progress(int progress) {
             fossil_fi_widget_show_progress(progress);
         }

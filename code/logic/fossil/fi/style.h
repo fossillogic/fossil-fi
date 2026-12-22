@@ -65,11 +65,46 @@ typedef enum {
     FOSSIL_FI_ATTR_STRIKE    = 1 << 7
 } fossil_fi_attr_t;
 
+/** Colour representation used in addition to the basic/bright palette. */
+typedef enum {
+    FOSSIL_FI_COLOR_MODE_BASIC = 0,
+    FOSSIL_FI_COLOR_MODE_INDEXED = 1,
+    FOSSIL_FI_COLOR_MODE_TRUECOLOR = 2
+} fossil_fi_color_mode_t;
+
+/** An explicit RGB terminal colour. */
+typedef struct fossil_fi_rgb {
+    uint8_t red;
+    uint8_t green;
+    uint8_t blue;
+} fossil_fi_rgb_t;
+
 typedef struct fossil_fi_style {
     fossil_fi_color_t fg;
     fossil_fi_color_t bg;
     uint32_t          attrs;   /* bitmask of fossil_fi_attr_t */
+    fossil_fi_color_mode_t fg_mode;
+    fossil_fi_color_mode_t bg_mode;
+    uint8_t           fg_index;
+    uint8_t           bg_index;
+    fossil_fi_rgb_t   fg_rgb;
+    fossil_fi_rgb_t   bg_rgb;
 } fossil_fi_style_t;
+
+/** Maximum terminal colour capability detected for the current environment. */
+typedef enum {
+    FOSSIL_FI_CAPABILITY_NONE = 0,
+    FOSSIL_FI_CAPABILITY_BASIC = 1,
+    FOSSIL_FI_CAPABILITY_256 = 2,
+    FOSSIL_FI_CAPABILITY_TRUECOLOR = 3
+} fossil_fi_color_capability_t;
+
+/** A named collection of foreground, background, and text attributes. */
+#define FOSSIL_FI_THEME_NAME_SIZE 64
+typedef struct fossil_fi_theme {
+    char name[FOSSIL_FI_THEME_NAME_SIZE];
+    fossil_fi_style_t style;
+} fossil_fi_theme_t;
 
 /**
  * @brief Decode the first UTF-8 code point in a string.

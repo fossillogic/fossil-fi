@@ -25,14 +25,42 @@ typedef enum {
     /** Arrange children from top to bottom, centering them horizontally. */
     FOSSIL_FI_LAYOUT_VERTICAL,
     /** Arrange children in rows using the configured number of columns. */
-    FOSSIL_FI_LAYOUT_GRID
+    FOSSIL_FI_LAYOUT_GRID,
+    /** Distribute a row using each child's grow and shrink factors. */
+    FOSSIL_FI_LAYOUT_FLEX,
+    /** Explicit row layout manager. */
+    FOSSIL_FI_LAYOUT_ROW,
+    /** Explicit column layout manager. */
+    FOSSIL_FI_LAYOUT_COLUMN,
+    /** Position children using explicit coordinates. */
+    FOSSIL_FI_LAYOUT_ABSOLUTE,
+    /** Position children relative to layout edges or corners. */
+    FOSSIL_FI_LAYOUT_ANCHOR
 } fossil_fi_layout_kind_t;
+
+/** Edges and corners supported by anchor layouts. */
+
+typedef enum {
+    FOSSIL_FI_LAYOUT_ANCHOR_NONE = 0,
+    FOSSIL_FI_LAYOUT_ANCHOR_LEFT = 1,
+    FOSSIL_FI_LAYOUT_ANCHOR_RIGHT = 2,
+    FOSSIL_FI_LAYOUT_ANCHOR_TOP = 4,
+    FOSSIL_FI_LAYOUT_ANCHOR_BOTTOM = 8,
+    FOSSIL_FI_LAYOUT_ANCHOR_CENTER = 16,
+    FOSSIL_FI_LAYOUT_ANCHOR_TOP_LEFT = FOSSIL_FI_LAYOUT_ANCHOR_TOP | FOSSIL_FI_LAYOUT_ANCHOR_LEFT,
+    FOSSIL_FI_LAYOUT_ANCHOR_TOP_RIGHT = FOSSIL_FI_LAYOUT_ANCHOR_TOP | FOSSIL_FI_LAYOUT_ANCHOR_RIGHT,
+    FOSSIL_FI_LAYOUT_ANCHOR_BOTTOM_LEFT = FOSSIL_FI_LAYOUT_ANCHOR_BOTTOM | FOSSIL_FI_LAYOUT_ANCHOR_LEFT,
+    FOSSIL_FI_LAYOUT_ANCHOR_BOTTOM_RIGHT = FOSSIL_FI_LAYOUT_ANCHOR_BOTTOM | FOSSIL_FI_LAYOUT_ANCHOR_RIGHT
+} fossil_fi_layout_anchor_t;
 
 typedef struct fossil_fi_layout {
     fossil_fi_layout_kind_t kind;
     int                     x, y, width, height;
     int                     gap;           /* spacing; defaults to 1 */
     int                     columns;       /* grid columns; defaults to 1 */
+    int                     flex_grow;     /* default flex grow factor */
+    int                     flex_shrink;   /* default flex shrink factor */
+    int                     auto_layout;   /* reflow automatically after resize */
     fossil_fi_widget_t    **children;       /* borrowed child pointers */
     int                     child_count;   /* number of stored children */
     int                     child_capacity;/* allocated pointer capacity */

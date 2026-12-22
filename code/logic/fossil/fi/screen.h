@@ -28,6 +28,14 @@ typedef struct fossil_fi_cell {
     fossil_fi_style_t style;
 } fossil_fi_cell_t;
 
+typedef struct fossil_fi_damage {
+    int  top;
+    int  left;
+    int  bottom; /* exclusive */
+    int  right;  /* exclusive */
+    bool valid;
+} fossil_fi_damage_t;
+
 typedef struct fossil_fi_screen {
     fossil_fi_terminal_t *this_term;
     int                   rows;
@@ -35,6 +43,9 @@ typedef struct fossil_fi_screen {
     fossil_fi_cell_t     *front;   /* currently displayed */
     fossil_fi_cell_t     *back;    /* drawing target */
     bool                  dirty;    /* true when back differs from front */
+    fossil_fi_damage_t    damage;   /* pending changed-cell bounds */
+    uint32_t              refresh_interval_ms; /* 0 disables throttling */
+    uint64_t              last_refresh_ms; /* internal monotonic timestamp */
 } fossil_fi_screen_t;
 
 /**
@@ -63,6 +74,30 @@ int fossil_fi_screen_cells_equal(const fossil_fi_cell_t *a,
  *       every front/back pair matches. Invalid or unallocated screens are ignored.
  */
 void fossil_fi_screen_update_dirty(fossil_fi_screen_t *screen);
+
+/**
+ * @brief Add a rectangle to the screen's pending damage region.
+ * @param screen Screen whose damage bounds are updated.
+ * @param row Zero-based top row.
+ * @param col Zero-based left column.
+ * @param height Rectangle height in cells.
+ * @param width Rectangle width in cells.
+ * @return None.
+ * @note The rectangle is clipped to screen bounds and unioned with existing
+ *       damage. Non-positive dimensions and invalid screens are ignored.
+ */
+void fossil_fi_screen_damage(fossil_fi_screen_t *screen,
+                             int row, int col, int height, int width);
+
+/**
+ * @brief Set the minimum interval between screen refreshes.
+ * @param screen Screen whose refresh rate is configured.
+ * @param interval_ms Minimum interval in milliseconds; zero disables throttling.
+ * @return None.
+ * @note A throttled refresh defers presentation while retaining pending damage.
+ */
+void fossil_fi_screen_set_refresh_interval(fossil_fi_screen_t *screen,
+                                           uint32_t interval_ms);
 
 /**
  * @brief Validate row and column dimensions before allocation.
@@ -138,8 +173,10 @@ void fossil_fi_screen_put(fossil_fi_screen_t *screen,
  * @param style Style applied to each written cell, or NULL for reset style.
  * @return None.
  * @note Writing stops at the NUL terminator or screen bounds. A newline advances
- *       to the next row and resets to the original starting column. Input bytes
- *       are stored as codepoints; invalid arguments are ignored.
+ *       to the next row and resets to the original starting column. Input is
+ *       decoded as UTF-8 into Unicode code points (malformed sequences become
+ *       U+FFFD). Combining marks are skipped in the cell grid; wide glyphs
+ *       reserve following columns. Tabs expand to 8-column stops.
  */
 void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
                            int row, int col,
@@ -153,7 +190,8 @@ void fossil_fi_screen_puts(fossil_fi_screen_t *screen,
  *         on invalid or unallocated state.
  * @note Resets terminal style, emits only contiguous changed cells by row,
  *       moves the cursor for each run, updates style and front-buffer state,
- *       and recalculates dirty. Codepoints outside ASCII are emitted as '?'.
+ *       and recalculates dirty. Each code point is written as UTF-8 (invalid
+ *       scalars become U+FFFD). Wide-glyph continuation cells emit a space.
  */
 int32_t fossil_fi_screen_refresh(fossil_fi_screen_t *screen);
 
@@ -235,6 +273,27 @@ namespace fossil::fi {
          * @note Emits only changed cells and updates the front buffer.
          */
         int32_t refresh() { return fossil_fi_screen_refresh(&screen_); }
+
+        /**
+         * @brief Add a rectangular region to the pending redraw area.
+         * @param row Zero-based top row.
+         * @param col Zero-based left column.
+         * @param height Rectangle height in cells.
+         * @param width Rectangle width in cells.
+         * @return None.
+         */
+        void damage(int row, int col, int height, int width) {
+            fossil_fi_screen_damage(&screen_, row, col, height, width);
+        }
+
+        /**
+         * @brief Set an optional minimum interval between refreshes.
+         * @param interval_ms Interval in milliseconds; zero disables throttling.
+         * @return None.
+         */
+        void set_refresh_interval(uint32_t interval_ms) {
+            fossil_fi_screen_set_refresh_interval(&screen_, interval_ms);
+        }
 
         /**
          * @brief Get the current screen row count.

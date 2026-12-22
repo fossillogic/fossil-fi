@@ -33,5 +33,6 @@
 #include "widget.h"
 #include "layout.h"
 #include "canvas.h"
+#include "animation.h"
 
 #endif /* FOSSIL_FI_FRAMEWORK_H */

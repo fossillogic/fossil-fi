@@ -31,6 +31,8 @@ int32_t fossil_fi_layout_create(fossil_fi_layout_t *layout,
     layout->height = height;
     layout->gap = 1;
     layout->columns = 1;
+    layout->flex_grow = 1;
+    layout->flex_shrink = 1;
     layout->child_capacity = 8;
     layout->children = (fossil_fi_widget_t **)calloc(
         (size_t)layout->child_capacity, sizeof(fossil_fi_widget_t *));
@@ -80,7 +82,8 @@ void fossil_fi_layout_reflow(fossil_fi_layout_t *layout)
     int count = layout->child_count < layout->child_capacity
         ? layout->child_count : layout->child_capacity;
 
-    if (layout->kind == FOSSIL_FI_LAYOUT_VERTICAL) {
+    if (layout->kind == FOSSIL_FI_LAYOUT_VERTICAL ||
+        layout->kind == FOSSIL_FI_LAYOUT_COLUMN) {
         int visible = 0;
         int64_t total = 0;
         for (int i = 0; i < count; ++i) {
@@ -120,7 +123,9 @@ void fossil_fi_layout_reflow(fossil_fi_layout_t *layout)
             w->y = layout_clamp_coordinate(cy);
             cy += (int64_t)w->height + gap;
         }
-    } else if (layout->kind == FOSSIL_FI_LAYOUT_HORIZONTAL) {
+    } else if (layout->kind == FOSSIL_FI_LAYOUT_HORIZONTAL ||
+               layout->kind == FOSSIL_FI_LAYOUT_ROW ||
+               layout->kind == FOSSIL_FI_LAYOUT_FLEX) {
         int visible = 0;
         int64_t total = 0;
         for (int i = 0; i < count; ++i) {
@@ -142,15 +147,19 @@ void fossil_fi_layout_reflow(fossil_fi_layout_t *layout)
 
         int64_t extra = available - total - gaps;
         int64_t cx = layout->x;
-        int64_t grow_share = grow_count > 0 && extra > 0 ? extra / grow_count : 0;
+        int64_t grow_share = grow_count > 0 && extra > 0 &&
+            (layout->kind != FOSSIL_FI_LAYOUT_FLEX || layout->flex_grow > 0)
+            ? extra / grow_count : 0;
 
         for (int i = 0; i < count; ++i) {
             fossil_fi_widget_t *w = layout->children[i];
             if (!w) continue;
 
-            if (grow_count > 0 && w->width == 0)
+            if (grow_count > 0 && w->width == 0 &&
+                (layout->kind != FOSSIL_FI_LAYOUT_FLEX || layout->flex_grow > 0))
                 w->width = (int)grow_share;
-            else if (extra < 0 && total > 0 && w->width > 0) {
+            else if (extra < 0 && total > 0 && w->width > 0 &&
+                     (layout->kind != FOSSIL_FI_LAYOUT_FLEX || layout->flex_shrink > 0)) {
                 int64_t reduced = (int64_t)w->width + extra * w->width / total;
                 w->width = reduced > 0 ? (int)reduced : 0;
             }
@@ -160,7 +169,7 @@ void fossil_fi_layout_reflow(fossil_fi_layout_t *layout)
                 (int64_t)layout->y + ((int64_t)layout->height - w->height) / 2);
             cx += (int64_t)w->width + gap;
         }
-    } else { /* grid */
+    } else if (layout->kind == FOSSIL_FI_LAYOUT_GRID) {
         int columns = layout->columns > 0 ? layout->columns : 1;
         int gap = layout->gap > 0 ? layout->gap : 0;
         int64_t available = (int64_t)layout->width

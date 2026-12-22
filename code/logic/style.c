@@ -171,9 +171,101 @@ int32_t fossil_fi_utf8_width(const char *text)
 void fossil_fi_style_reset(fossil_fi_style_t *style)
 {
     if (!style) return;
+    memset(style, 0, sizeof(*style));
     style->fg = FOSSIL_FI_COLOR_DEFAULT;
     style->bg = FOSSIL_FI_COLOR_DEFAULT;
     style->attrs = FOSSIL_FI_ATTR_NONE;
+    style->fg_mode = FOSSIL_FI_COLOR_MODE_BASIC;
+    style->bg_mode = FOSSIL_FI_COLOR_MODE_BASIC;
+}
+
+fossil_fi_color_capability_t fossil_fi_color_detect_capability(void)
+{
+    const char *colorterm = getenv("COLORTERM");
+    const char *term = getenv("TERM");
+    if (colorterm && (strstr(colorterm, "truecolor") || strstr(colorterm, "24bit")))
+        return FOSSIL_FI_CAPABILITY_TRUECOLOR;
+    if (term && (strstr(term, "truecolor") || strstr(term, "24bit") || strstr(term, "direct")))
+        return FOSSIL_FI_CAPABILITY_TRUECOLOR;
+    if (term && (strstr(term, "256color") || strstr(term, "256-colour") || strstr(term, "256")))
+        return FOSSIL_FI_CAPABILITY_256;
+    if (term && strstr(term, "color")) return FOSSIL_FI_CAPABILITY_BASIC;
+    if (getenv("TERM") || getenv("TERM_PROGRAM")) return FOSSIL_FI_CAPABILITY_BASIC;
+    return FOSSIL_FI_CAPABILITY_NONE;
+}
+
+/* Short alias kept for libraries that use the colour capability name. */
+fossil_fi_color_capability_t fossil_fi_style_detect_capability(void)
+{
+    return fossil_fi_color_detect_capability();
+}
+
+static uint8_t rgb_to_indexed(const fossil_fi_rgb_t *rgb)
+{
+    if (!rgb) return 0;
+    const int32_t levels[6] = {0, 95, 135, 175, 215, 255};
+    int32_t best = 16;
+    int32_t best_distance = 0x7fffffff;
+    for (int32_t i = 16; i < 232; ++i) {
+        int32_t n = i - 16;
+        int32_t r = levels[(n / 36) % 6];
+        int32_t g = levels[(n / 6) % 6];
+        int32_t b = levels[n % 6];
+        int32_t dr = (int32_t)rgb->red - r;
+        int32_t dg = (int32_t)rgb->green - g;
+        int32_t db = (int32_t)rgb->blue - b;
+        int32_t distance = dr * dr + dg * dg + db * db;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    for (int32_t i = 232; i < 256; ++i) {
+        int32_t v = 8 + (i - 232) * 10;
+        int32_t dr = (int32_t)rgb->red - v;
+        int32_t dg = (int32_t)rgb->green - v;
+        int32_t db = (int32_t)rgb->blue - v;
+        int32_t distance = dr * dr + dg * dg + db * db;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    return (uint8_t)best;
+}
+
+void fossil_fi_style_set_indexed_fg(fossil_fi_style_t *style, uint8_t index)
+{
+    if (!style) return;
+    style->fg_mode = FOSSIL_FI_COLOR_MODE_INDEXED;
+    style->fg_index = index;
+}
+
+void fossil_fi_style_set_indexed_bg(fossil_fi_style_t *style, uint8_t index)
+{
+    if (!style) return;
+    style->bg_mode = FOSSIL_FI_COLOR_MODE_INDEXED;
+    style->bg_index = index;
+}
+
+void fossil_fi_style_set_truecolor_fg(fossil_fi_style_t *style, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (!style) return;
+    style->fg_mode = FOSSIL_FI_COLOR_MODE_TRUECOLOR;
+    style->fg_rgb.red = r; style->fg_rgb.green = g; style->fg_rgb.blue = b;
+}
+
+void fossil_fi_style_set_truecolor_bg(fossil_fi_style_t *style, uint8_t r, uint8_t g, uint8_t b)
+{
+    if (!style) return;
+    style->bg_mode = FOSSIL_FI_COLOR_MODE_TRUECOLOR;
+    style->bg_rgb.red = r; style->bg_rgb.green = g; style->bg_rgb.blue = b;
+}
+
+uint8_t fossil_fi_rgb_to_index(uint8_t r, uint8_t g, uint8_t b)
+{
+    fossil_fi_rgb_t rgb = {r, g, b};
+    return rgb_to_indexed(&rgb);
 }
 
 static int color_to_ansi_fg(fossil_fi_color_t c)

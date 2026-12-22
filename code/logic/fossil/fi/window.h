@@ -226,6 +226,80 @@ namespace fossil::fi {
          */
         void resize(int w, int h) { fossil_fi_window_resize(&win_, w, h); }
 
+        /** @brief Move the window by a keyboard-style offset. */
+        void move_by(int dx, int dy) { move(win_.x + dx, win_.y + dy); }
+
+        /** @brief Resize the window by a keyboard-style offset. */
+        void resize_by(int dw, int dh) { resize(win_.width + dw, win_.height + dh); }
+
+        /**
+         * @brief Begin pointer interaction, starting a title-bar drag or resize.
+         * @return True when the pointer hit a draggable title bar or resize corner.
+         * @note The resize handle is the bottom-right cell; title dragging uses
+         *       the top border row (or the top content row when borderless).
+         */
+        bool pointer_down(int x, int y) {
+            if (x == win_.x + win_.width - 1 && y == win_.y + win_.height - 1) {
+                pointer_mode_ = PointerMode::Resize;
+            } else if (y == win_.y && x >= win_.x && x < win_.x + win_.width) {
+                pointer_mode_ = PointerMode::Move;
+            } else {
+                pointer_mode_ = PointerMode::None;
+                return false;
+            }
+            pointer_x_ = x;
+            pointer_y_ = y;
+            pointer_window_x_ = win_.x;
+            pointer_window_y_ = win_.y;
+            pointer_width_ = win_.width;
+            pointer_height_ = win_.height;
+            return true;
+        }
+
+        /** @brief Update an active pointer drag or resize. */
+        void pointer_move(int x, int y) {
+            if (pointer_mode_ == PointerMode::Move) {
+                move(pointer_window_x_ + x - pointer_x_, pointer_window_y_ + y - pointer_y_);
+            } else if (pointer_mode_ == PointerMode::Resize) {
+                resize(pointer_width_ + x - pointer_x_, pointer_height_ + y - pointer_y_);
+            }
+        }
+
+        /** @brief End pointer interaction. */
+        void pointer_up() { pointer_mode_ = PointerMode::None; }
+
+        /**
+         * @brief Maximize this window to the supplied canvas dimensions.
+         * @param canvas_width Width of the available canvas in cells.
+         * @param canvas_height Height of the available canvas in cells.
+         * @note The previous geometry is saved once and can be recovered with restore().
+         */
+        void maximize(int canvas_width, int canvas_height) {
+            if (!geometry_saved_) {
+                restore_x_ = win_.x;
+                restore_y_ = win_.y;
+                restore_width_ = win_.width;
+                restore_height_ = win_.height;
+                geometry_saved_ = true;
+            }
+            move(0, 0);
+            resize(canvas_width, canvas_height);
+            show();
+        }
+
+        /** @brief Minimize by hiding the window; its geometry is preserved. */
+        void minimize() { hide(); }
+
+        /** @brief Restore saved geometry, if maximized, and make the window visible. */
+        void restore() {
+            if (geometry_saved_) {
+                move(restore_x_, restore_y_);
+                resize(restore_width_, restore_height_);
+                geometry_saved_ = false;
+            }
+            show();
+        }
+
         /** @brief Make this window visible without changing its focus. */
         void show() { fossil_fi_window_show(&win_); }
 
@@ -273,7 +347,16 @@ namespace fossil::fi {
         fossil_fi_window_t* handle() { return &win_; }
 
     private:
+        enum class PointerMode { None, Move, Resize };
+
         fossil_fi_window_t win_{};
+        PointerMode pointer_mode_ = PointerMode::None;
+        int pointer_x_ = 0, pointer_y_ = 0;
+        int pointer_window_x_ = 0, pointer_window_y_ = 0;
+        int pointer_width_ = 0, pointer_height_ = 0;
+        int restore_x_ = 0, restore_y_ = 0;
+        int restore_width_ = 0, restore_height_ = 0;
+        bool geometry_saved_ = false;
     };
 
 } /* namespace fossil::fi */
