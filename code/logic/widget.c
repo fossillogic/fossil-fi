@@ -47,6 +47,8 @@ static fossil_fi_frame_chars_t frame_chars_for(fossil_fi_frame_style_t style)
     switch (style) {
     case FOSSIL_FI_FRAME_SINGLE:
     case FOSSIL_FI_FRAME_SHADOWED:
+    case FOSSIL_FI_FRAME_RAISED:
+    case FOSSIL_FI_FRAME_SUNKEN:
         c.tl = 0x250C; c.tr = 0x2510; c.bl = 0x2514; c.br = 0x2518;
         c.h = 0x2500; c.v = 0x2502; break; /* ┌┐└┘─│ */
     case FOSSIL_FI_FRAME_DOUBLE:
@@ -78,29 +80,50 @@ void fossil_fi_widget_draw_frame_ex(fossil_fi_screen_t *screen,
     int64_t right = (int64_t)w->x + w->width - 1;
     int64_t bottom = (int64_t)w->y + w->height - 1;
 
+    /* Bevel styles use two styles: light (top/left) and dark (bottom/right). */
+    fossil_fi_style_t light = *style;
+    fossil_fi_style_t dark  = *style;
+    bool bevel = (frame_style == FOSSIL_FI_FRAME_RAISED ||
+                  frame_style == FOSSIL_FI_FRAME_SUNKEN);
+    if (bevel) {
+        if (frame_style == FOSSIL_FI_FRAME_RAISED) {
+            light.attrs |= FOSSIL_FI_ATTR_BOLD;
+            dark.attrs  |= FOSSIL_FI_ATTR_DIM;
+            dark.attrs  &= ~FOSSIL_FI_ATTR_BOLD;
+        } else { /* SUNKEN */
+            dark.attrs  |= FOSSIL_FI_ATTR_BOLD;
+            light.attrs |= FOSSIL_FI_ATTR_DIM;
+            light.attrs &= ~FOSSIL_FI_ATTR_BOLD;
+        }
+    }
+
     if (shadow || frame_style == FOSSIL_FI_FRAME_SHADOWED) {
         fossil_fi_style_t dim = *style;
         dim.attrs |= FOSSIL_FI_ATTR_DIM;
         dim.attrs &= ~FOSSIL_FI_ATTR_BOLD;
-        /* right shadow column */
-        /* Dim shadow using light shade block (UTF-8 via screen). */
+        /* right shadow column + bottom shadow row using light shade ░ */
         for (int i = 1; i < w->height; ++i)
-            fossil_fi_widget_put_char(screen, w->y + i, right + 1, 0x2591u, &dim); /* ░ */
+            fossil_fi_widget_put_char(screen, w->y + i, right + 1, 0x2591u, &dim);
         for (int i = 1; i <= w->width; ++i)
             fossil_fi_widget_put_char(screen, (int)bottom + 1,
                                       (int64_t)w->x + i, 0x2591u, &dim);
     }
 
+    const fossil_fi_style_t *top_style = bevel ? &light : style;
+    const fossil_fi_style_t *bot_style = bevel ? &dark  : style;
+    const fossil_fi_style_t *left_style  = bevel ? &light : style;
+    const fossil_fi_style_t *right_style = bevel ? &dark  : style;
+
     for (int i = 0; i < w->width; ++i) {
         uint32_t top_ch = (i == 0) ? fc.tl : (i == w->width - 1 ? fc.tr : fc.h);
         uint32_t bot_ch = (i == 0) ? fc.bl : (i == w->width - 1 ? fc.br : fc.h);
-        fossil_fi_widget_put_char(screen, w->y, (int64_t)w->x + i, top_ch, style);
+        fossil_fi_widget_put_char(screen, w->y, (int64_t)w->x + i, top_ch, top_style);
         if (w->height > 1)
-            fossil_fi_widget_put_char(screen, (int)bottom, (int64_t)w->x + i, bot_ch, style);
+            fossil_fi_widget_put_char(screen, (int)bottom, (int64_t)w->x + i, bot_ch, bot_style);
     }
     for (int i = 1; i < w->height - 1; ++i) {
-        fossil_fi_widget_put_char(screen, w->y + i, w->x, fc.v, style);
-        fossil_fi_widget_put_char(screen, w->y + i, right, fc.v, style);
+        fossil_fi_widget_put_char(screen, w->y + i, w->x, fc.v, left_style);
+        fossil_fi_widget_put_char(screen, w->y + i, right, fc.v, right_style);
     }
 }
 
@@ -207,6 +230,19 @@ void fossil_fi_widget_destroy(fossil_fi_widget_t *w)
         case FOSSIL_FI_WIDGET_PROMPT:
             free(w->data.prompt.message);
             free(w->data.prompt.buffer);
+            break;
+        case FOSSIL_FI_WIDGET_CONSOLE: {
+            if (w->data.console.lines) {
+                for (int i = 0; i < w->data.console.capacity; ++i)
+                    free(w->data.console.lines[i]);
+                free(w->data.console.lines);
+            }
+            free(w->data.console.input_buffer);
+            break;
+        }
+        case FOSSIL_FI_WIDGET_NOTIFY:
+            free(w->data.notify.title);
+            free(w->data.notify.message);
             break;
         case FOSSIL_FI_WIDGET_LIST:
         case FOSSIL_FI_WIDGET_MENU:
@@ -614,6 +650,79 @@ void fossil_fi_widget_draw(fossil_fi_widget_t *w, fossil_fi_screen_t *screen)
             fossil_fi_widget_put_char(screen, w->y, w->x,
                                       w->focused ? '|' : '.', &style);
             break;
+
+        case FOSSIL_FI_WIDGET_CONSOLE: {
+            fossil_fi_widget_draw_frame_ex(screen, w, &style,
+                                          FOSSIL_FI_FRAME_SINGLE, false);
+            int content_h = w->height - 2;
+            int content_w = w->width - 2;
+            if (w->data.console.show_input && content_h > 1)
+                content_h -= 1; /* reserve bottom row for input */
+            if (content_h < 1 || content_w < 1) break;
+
+            int start = 0;
+            if (w->data.console.count > content_h) {
+                start = w->data.console.count - content_h - w->data.console.scroll_y;
+                if (start < 0) start = 0;
+                if (start + content_h > w->data.console.count)
+                    start = w->data.console.count - content_h;
+            }
+            for (int row = 0; row < content_h; ++row) {
+                int idx = start + row;
+                if (idx >= w->data.console.count) break;
+                int ring = (w->data.console.head + idx) % w->data.console.capacity;
+                const char *line = w->data.console.lines[ring];
+                if (!line) continue;
+                int len = (int)strlen(line);
+                if (len > content_w) len = content_w;
+                for (int col = 0; col < len; ++col)
+                    fossil_fi_widget_put_char(screen, w->y + 1 + row,
+                                              (int64_t)w->x + 1 + col,
+                                              (uint32_t)(unsigned char)line[col], &style);
+            }
+            if (w->data.console.show_input && w->data.console.input_buffer) {
+                int iy = w->y + w->height - 2;
+                fossil_fi_widget_put_char(screen, iy, w->x + 1, '>', &style);
+                int ilen = (int)w->data.console.input_length;
+                if (ilen > content_w - 2) ilen = content_w - 2;
+                for (int col = 0; col < ilen; ++col)
+                    fossil_fi_widget_put_char(screen, iy, (int64_t)w->x + 2 + col,
+                                              (uint32_t)(unsigned char)w->data.console.input_buffer[col],
+                                              &style);
+            }
+            break;
+        }
+
+        case FOSSIL_FI_WIDGET_NOTIFY: {
+            if (!w->data.notify.visible_override &&
+                w->data.notify.lifetime_ms > 0.0f &&
+                w->data.notify.elapsed_ms >= w->data.notify.lifetime_ms)
+                break; /* expired */
+            fossil_fi_widget_draw_frame_ex(screen, w, &style,
+                                          FOSSIL_FI_FRAME_ROUNDED, true);
+            int content_w = w->width - 2;
+            int row = w->y + 1;
+            if (w->data.notify.title && content_w > 0) {
+                fossil_fi_style_t bold = style;
+                bold.attrs |= FOSSIL_FI_ATTR_BOLD;
+                int len = (int)strlen(w->data.notify.title);
+                if (len > content_w) len = content_w;
+                for (int col = 0; col < len; ++col)
+                    fossil_fi_widget_put_char(screen, row, (int64_t)w->x + 1 + col,
+                                              (uint32_t)(unsigned char)w->data.notify.title[col],
+                                              &bold);
+                row++;
+            }
+            if (w->data.notify.message && content_w > 0 && row < w->y + w->height - 1) {
+                int len = (int)strlen(w->data.notify.message);
+                if (len > content_w) len = content_w;
+                for (int col = 0; col < len; ++col)
+                    fossil_fi_widget_put_char(screen, row, (int64_t)w->x + 1 + col,
+                                              (uint32_t)(unsigned char)w->data.notify.message[col],
+                                              &style);
+            }
+            break;
+        }
 
         default:
             break;
@@ -1095,4 +1204,129 @@ int32_t fossil_fi_widget_prompt_create(fossil_fi_widget_t *w,
         memcpy(w->data.prompt.message, message, len);
     }
     return 0;
+}
+
+int32_t fossil_fi_widget_console_create(fossil_fi_widget_t *w,
+                                        int x, int y, int width, int height,
+                                        int line_capacity, bool show_input)
+{
+    if (!w || width < 6 || height < 3 || line_capacity < 1) return -1;
+    memset(w, 0, sizeof(*w));
+    w->type = FOSSIL_FI_WIDGET_CONSOLE;
+    w->x = x; w->y = y; w->width = width; w->height = height;
+    w->visible = true; w->enabled = true;
+    fossil_fi_style_reset(&w->style);
+
+    w->data.console.capacity = line_capacity;
+    w->data.console.lines = (char **)calloc((size_t)line_capacity, sizeof(char *));
+    if (!w->data.console.lines) {
+        memset(w, 0, sizeof(*w));
+        return -1;
+    }
+    w->data.console.count = 0;
+    w->data.console.head = 0;
+    w->data.console.scroll_y = 0;
+    w->data.console.auto_scroll = true;
+    w->data.console.show_input = show_input;
+
+    if (show_input) {
+        w->data.console.input_capacity = 256;
+        w->data.console.input_buffer = (char *)calloc(w->data.console.input_capacity, 1);
+        if (!w->data.console.input_buffer) {
+            free(w->data.console.lines);
+            memset(w, 0, sizeof(*w));
+            return -1;
+        }
+    }
+    return 0;
+}
+
+int32_t fossil_fi_widget_console_append(fossil_fi_widget_t *w, const char *text)
+{
+    if (!w || w->type != FOSSIL_FI_WIDGET_CONSOLE || !w->data.console.lines)
+        return -1;
+
+    char *copy = NULL;
+    if (text) {
+        size_t len = strlen(text) + 1;
+        copy = (char *)malloc(len);
+        if (!copy) return -1;
+        memcpy(copy, text, len);
+    } else {
+        copy = (char *)calloc(1, 1);
+        if (!copy) return -1;
+    }
+
+    int slot;
+    if (w->data.console.count < w->data.console.capacity) {
+        slot = (w->data.console.head + w->data.console.count) % w->data.console.capacity;
+        w->data.console.count++;
+    } else {
+        /* overwrite oldest */
+        slot = w->data.console.head;
+        free(w->data.console.lines[slot]);
+        w->data.console.head = (w->data.console.head + 1) % w->data.console.capacity;
+    }
+    w->data.console.lines[slot] = copy;
+
+    if (w->data.console.auto_scroll)
+        w->data.console.scroll_y = 0;
+    return 0;
+}
+
+int32_t fossil_fi_widget_notify_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width,
+                                       const char *title, const char *message,
+                                       float lifetime_ms, bool dismissible)
+{
+    if (!w || width < 8) return -1;
+    memset(w, 0, sizeof(*w));
+    w->type = FOSSIL_FI_WIDGET_NOTIFY;
+    w->x = x; w->y = y; w->width = width;
+    w->height = (title && message) ? 4 : 3;
+    w->visible = true; w->enabled = true;
+    fossil_fi_style_reset(&w->style);
+
+    w->data.notify.lifetime_ms = lifetime_ms > 0.0f ? lifetime_ms : 0.0f;
+    w->data.notify.elapsed_ms = 0.0f;
+    w->data.notify.priority = 0;
+    w->data.notify.dismissible = dismissible;
+    w->data.notify.visible_override = true;
+
+    if (title) {
+        size_t len = strlen(title) + 1;
+        w->data.notify.title = (char *)malloc(len);
+        if (!w->data.notify.title) {
+            memset(w, 0, sizeof(*w));
+            return -1;
+        }
+        memcpy(w->data.notify.title, title, len);
+    }
+    if (message) {
+        size_t len = strlen(message) + 1;
+        w->data.notify.message = (char *)malloc(len);
+        if (!w->data.notify.message) {
+            free(w->data.notify.title);
+            memset(w, 0, sizeof(*w));
+            return -1;
+        }
+        memcpy(w->data.notify.message, message, len);
+    }
+    return 0;
+}
+
+bool fossil_fi_widget_notify_update(fossil_fi_widget_t *w, float dt_ms)
+{
+    if (!w || w->type != FOSSIL_FI_WIDGET_NOTIFY) return false;
+    if (!w->data.notify.visible_override) return false;
+    if (w->data.notify.lifetime_ms <= 0.0f) return true; /* sticky */
+
+    if (dt_ms < 0.0f) dt_ms = 0.0f;
+    w->data.notify.elapsed_ms += dt_ms;
+    if (w->data.notify.elapsed_ms >= w->data.notify.lifetime_ms) {
+        w->data.notify.visible_override = false;
+        w->visible = false;
+        return false;
+    }
+    return true;
 }

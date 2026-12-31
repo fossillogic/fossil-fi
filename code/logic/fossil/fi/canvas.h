@@ -138,6 +138,58 @@ void fossil_fi_canvas_blit(fossil_fi_canvas_t *c,
                            const fossil_fi_cell_t *src,
                            int src_w, int src_h);
 
+/** Cursor shapes for terminal-style and artistic cursors. */
+typedef enum {
+    FOSSIL_FI_CURSOR_BLOCK = 0,   /**< Full cell reverse / solid block. */
+    FOSSIL_FI_CURSOR_UNDERLINE,   /**< Bottom underline. */
+    FOSSIL_FI_CURSOR_BAR,         /**< Left vertical bar. */
+    FOSSIL_FI_CURSOR_HOLLOW,      /**< Hollow box outline. */
+    FOSSIL_FI_CURSOR_CUSTOM       /**< Use the supplied codepoint. */
+} fossil_fi_cursor_shape_t;
+
+/**
+ * @brief Draw a cursor at a canvas position.
+ * @param c Canvas used for drawing.
+ * @param x Horizontal position.
+ * @param y Vertical position.
+ * @param shape Cursor shape.
+ * @param style Style applied (REVERSE is typical for BLOCK).
+ * @param custom_cp Codepoint used when shape is CUSTOM (ignored otherwise).
+ * @param visible When false the call is a no-op (useful for blink control).
+ */
+void fossil_fi_canvas_draw_cursor(fossil_fi_canvas_t *c, int x, int y,
+                                  fossil_fi_cursor_shape_t shape,
+                                  const fossil_fi_style_t *style,
+                                  uint32_t custom_cp, bool visible);
+
+/**
+ * @brief Draw a raised or sunken bevelled rectangle (pseudo-3D).
+ * @param c Canvas used for drawing.
+ * @param x Horizontal position of the rectangle.
+ * @param y Vertical position of the rectangle.
+ * @param w Width in cells.
+ * @param h Height in cells.
+ * @param raised True for raised (light top/left), false for sunken.
+ * @param style Base style; bold/dim attributes are applied for the bevel.
+ */
+void fossil_fi_canvas_draw_bevel(fossil_fi_canvas_t *c, int x, int y, int w, int h,
+                                 bool raised, const fossil_fi_style_t *style);
+
+/**
+ * @brief Draw a simple cell-based "sprite" / artwork block.
+ * @param c Canvas used for drawing.
+ * @param dest_x Horizontal destination.
+ * @param dest_y Vertical destination.
+ * @param art Null-terminated rows of UTF-8 / ASCII art (array of strings).
+ * @param rows Number of rows in the art array.
+ * @param style Style applied to every cell, or NULL for canvas default.
+ * @note Each string is drawn as one row; longer rows are truncated by the
+ *       screen. Empty or null rows are skipped.
+ */
+void fossil_fi_canvas_draw_art(fossil_fi_canvas_t *c, int dest_x, int dest_y,
+                               const char *const *art, int rows,
+                               const fossil_fi_style_t *style);
+
 #ifdef __cplusplus
 } /* extern "C" */
 
@@ -254,6 +306,54 @@ namespace fossil::fi {
         void blit(int dest_x, int dest_y, const fossil_fi_cell_t *src,
                   int src_w, int src_h) {
             fossil_fi_canvas_blit(&canvas_, dest_x, dest_y, src, src_w, src_h);
+        }
+
+        /**
+         * @brief Draw a cursor at a canvas position.
+         * @param x Horizontal position.
+         * @param y Vertical position.
+         * @param shape Cursor shape to draw.
+         * @param style Style applied to the cursor.
+         * @param custom_cp Codepoint used for a custom cursor.
+         * @param visible False to skip drawing, for example during blinking.
+         * @return No return value.
+         */
+        void draw_cursor(int x, int y, fossil_fi_cursor_shape_t shape,
+                 const Style& style, uint32_t custom_cp = 0,
+                 bool visible = true) {
+            fossil_fi_canvas_draw_cursor(&canvas_, x, y, shape, style.handle(),
+                         custom_cp, visible);
+        }
+
+        /**
+         * @brief Draw a raised or sunken bevelled rectangle.
+         * @param x Horizontal position of the rectangle.
+         * @param y Vertical position of the rectangle.
+         * @param w Width in cells.
+         * @param h Height in cells.
+         * @param raised True for raised, false for sunken.
+         * @param style Base style for the bevel.
+         * @return No return value.
+         */
+        void bevel(int x, int y, int w, int h, bool raised,
+               const Style& style) {
+            fossil_fi_canvas_draw_bevel(&canvas_, x, y, w, h, raised,
+                        style.handle());
+        }
+
+        /**
+         * @brief Draw a cell-based artwork block.
+         * @param dest_x Horizontal destination.
+         * @param dest_y Vertical destination.
+         * @param art Null-terminated rows of artwork.
+         * @param rows Number of rows in the artwork array.
+         * @param style Style applied to every cell.
+         * @return No return value.
+         */
+        void draw_art(int dest_x, int dest_y, const char *const *art, int rows,
+                  const Style& style) {
+            fossil_fi_canvas_draw_art(&canvas_, dest_x, dest_y, art, rows,
+                          style.handle());
         }
 
         /**

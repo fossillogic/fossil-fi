@@ -43,7 +43,9 @@ typedef enum {
     FOSSIL_FI_WIDGET_TREE,      /**< Expandable outline/tree nodes. */
     FOSSIL_FI_WIDGET_GAUGE,     /**< Determinate or indeterminate gauge. */
     FOSSIL_FI_WIDGET_SPINNER,   /**< Indeterminate animated progress indicator. */
-    FOSSIL_FI_WIDGET_PROMPT     /**< Message + single-line input + OK/Cancel. */
+    FOSSIL_FI_WIDGET_PROMPT,    /**< Message + single-line input + OK/Cancel. */
+    FOSSIL_FI_WIDGET_CONSOLE,   /**< Scrollable output console / log window. */
+    FOSSIL_FI_WIDGET_NOTIFY     /**< Transient toast / notification banner. */
 } fossil_fi_widget_type_t;
 
 /** Orientation for scrollbars and related controls. */
@@ -76,7 +78,9 @@ typedef enum {
     FOSSIL_FI_FRAME_DOUBLE,      /**< Double-line ╔═╗║╚╝. */
     FOSSIL_FI_FRAME_ROUNDED,     /**< Rounded ╭─╮│╰╯. */
     FOSSIL_FI_FRAME_HEAVY,       /**< Heavy ┏━┓┃┗┛. */
-    FOSSIL_FI_FRAME_SHADOWED     /**< Single-line frame plus dim shadow. */
+    FOSSIL_FI_FRAME_SHADOWED,    /**< Single-line frame plus dim shadow. */
+    FOSSIL_FI_FRAME_RAISED,      /**< Raised bevel (light top/left, dark bottom/right). */
+    FOSSIL_FI_FRAME_SUNKEN       /**< Sunken bevel (dark top/left, light bottom/right). */
 } fossil_fi_frame_style_t;
 
 
@@ -150,6 +154,28 @@ struct fossil_fi_widget {
             fossil_fi_dialog_result_t result;     /**< OK or CANCEL when confirmed. */
             int selected;                         /**< 0 = OK, 1 = Cancel. */
         } prompt;
+        struct {
+            char **lines;                         /**< Owned ring of log lines. */
+            int capacity;                         /**< Max lines retained. */
+            int count;                            /**< Current number of lines. */
+            int head;                             /**< Ring buffer head index. */
+            int scroll_y;                         /**< Vertical scroll offset. */
+            bool auto_scroll;                     /**< Stick to bottom when new lines arrive. */
+            bool show_input;                      /**< Optional single-line input at bottom. */
+            char *input_buffer;                   /**< Owned input line buffer (if show_input). */
+            size_t input_capacity;
+            size_t input_length;
+            int input_cursor;
+        } console;
+        struct {
+            char *title;                          /**< Owned short title (optional). */
+            char *message;                        /**< Owned notification body. */
+            float lifetime_ms;                    /**< Auto-dismiss after this many ms (0 = sticky). */
+            float elapsed_ms;                     /**< Time since shown. */
+            int priority;                         /**< Higher draws above lower. */
+            bool dismissible;                     /**< Can be closed by click/key. */
+            bool visible_override;                /**< Application can force hide. */
+        } notify;
     } data;
 };
 
@@ -495,6 +521,54 @@ int32_t fossil_fi_widget_prompt_create(fossil_fi_widget_t *w,
                                        bool password);
 
 /**
+ * @brief Create a scrollable output console / log window.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Console width in cells.
+ * @param height Console height in cells.
+ * @param line_capacity Maximum number of log lines to retain (ring buffer).
+ * @param show_input When true, reserve a single-line input field at the bottom.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_console_create(fossil_fi_widget_t *w,
+                                        int x, int y, int width, int height,
+                                        int line_capacity, bool show_input);
+
+/**
+ * @brief Append a line to a console widget (copies the text).
+ * @param w Console widget; must be FOSSIL_FI_WIDGET_CONSOLE.
+ * @param text Null-terminated line to append, or null for an empty line.
+ * @return 0 on success, or -1 on error.
+ */
+int32_t fossil_fi_widget_console_append(fossil_fi_widget_t *w, const char *text);
+
+/**
+ * @brief Create a transient notification / toast banner.
+ * @param w Widget storage to initialize; must not be null.
+ * @param x Horizontal screen-cell coordinate.
+ * @param y Vertical screen-cell coordinate.
+ * @param width Notification width in cells.
+ * @param title Optional short title (copied), or null.
+ * @param message Notification body (copied), or null.
+ * @param lifetime_ms Auto-dismiss after this many milliseconds (0 = sticky).
+ * @param dismissible When true, user can close it with click or key.
+ * @return 0 on success, or -1 for invalid arguments or allocation failure.
+ */
+int32_t fossil_fi_widget_notify_create(fossil_fi_widget_t *w,
+                                       int x, int y, int width,
+                                       const char *title, const char *message,
+                                       float lifetime_ms, bool dismissible);
+
+/**
+ * @brief Advance notification lifetime (call from the main loop with dt).
+ * @param w Notify widget.
+ * @param dt_ms Delta time in milliseconds.
+ * @return true if the notification is still visible, false if it has expired.
+ */
+bool fossil_fi_widget_notify_update(fossil_fi_widget_t *w, float dt_ms);
+
+/**
  * @brief Display a simple terminal menu and return the zero-based choice index.
  * @param prompt Prompt text shown before choices; null omits the prompt.
  * @param choices Array of null-terminated choice strings; null entries render empty.
@@ -827,11 +901,33 @@ namespace fossil::fi {
                                const fossil_fi_style_t& style) {
             fossil_fi_widget_draw_frame(&screen, &w, &style);
         }
+
+        /**
+         * @brief Draw a bounded rectangular frame using widget dimensions with extended options.
+         * @param screen Screen to draw onto.
+         * @param w Widget supplying the frame bounds.
+         * @param style Style to apply to the frame.
+         * @param frame_style Frame style to use.
+         * @param shadow Whether to draw a shadow.
+         */
         static void draw_frame_ex(fossil_fi_screen_t& screen, const fossil_fi_widget_t& w,
                                   const fossil_fi_style_t& style,
                                   fossil_fi_frame_style_t frame_style, bool shadow = false) {
             fossil_fi_widget_draw_frame_ex(&screen, &w, &style, frame_style, shadow);
         }
+
+        /**
+         * @brief Create a prompt widget.
+         * @param w Widget to attach the prompt to.
+         * @param x X-coordinate of the prompt.
+         * @param y Y-coordinate of the prompt.
+         * @param width Width of the prompt.
+         * @param height Height of the prompt.
+         * @param message Message to display in the prompt.
+         * @param default_text Default text for the input field.
+         * @param password Whether the input should be treated as a password.
+         * @return Result code.
+         */
         static int32_t prompt(fossil_fi_widget_t& w, int x, int y, int width, int height,
                               const std::string& message, const std::string& default_text,
                               bool password = false) {
@@ -839,6 +935,70 @@ namespace fossil::fi {
                                                  message.c_str(), default_text.c_str(),
                                                  password);
         }
+
+        /**
+         * @brief Create a console widget.
+         * @param w Widget to attach the console to.
+         * @param x X-coordinate of the console.
+         * @param y Y-coordinate of the console.
+         * @param width Width of the console.
+         * @param height Height of the console.
+         * @param line_capacity Maximum number of lines the console can hold.
+         * @param show_input Whether to show the input line.
+         * @return Result code.
+         */
+        static int32_t console(fossil_fi_widget_t& w, int x, int y, int width, int height,
+                               int line_capacity, bool show_input = false) {
+            return fossil_fi_widget_console_create(&w, x, y, width, height,
+                                                  line_capacity, show_input);
+        }
+
+        /**
+         * @brief Append text to a console widget.
+         * @param w Console widget.
+         * @param text Text to append.
+         * @return Result code.
+         */
+        static int32_t console_append(fossil_fi_widget_t& w, const std::string& text) {
+            return fossil_fi_widget_console_append(&w, text.c_str());
+        }
+
+        /**
+         * @brief Create a notification widget.
+         * @param w Widget to attach the notification to.
+         * @param x X-coordinate of the notification.
+         * @param y Y-coordinate of the notification.
+         * @param width Width of the notification.
+         * @param title Title text.
+         * @param message Message text.
+         * @param lifetime_ms Lifetime of the notification in milliseconds.
+         * @param dismissible Whether the notification can be dismissed by the user.
+         * @return Result code.
+         */
+        static int32_t notify(fossil_fi_widget_t& w, int x, int y, int width,
+                              const char* title, const char* message,
+                              float lifetime_ms, bool dismissible) {
+            return fossil_fi_widget_notify_create(&w, x, y, width, title, message,
+                                                  lifetime_ms, dismissible);
+        }
+
+        /**
+         * @brief Update a notification widget.
+         * @param w Notification widget.
+         * @param dt_ms Time delta in milliseconds.
+         * @return True if the notification is still active, false otherwise.
+         */
+        static bool notify_update(fossil_fi_widget_t& w, float dt_ms) {
+            return fossil_fi_widget_notify_update(&w, dt_ms);
+        }
+
+        /**
+         * @brief Set the options for a dialog widget.
+         * @param w Dialog widget.
+         * @param labels Array of option labels.
+         * @param count Number of options.
+         * @return Result code.
+         */
         static int32_t dialog_set_options(fossil_fi_widget_t& w, char **labels, int count) {
             return fossil_fi_widget_dialog_set_options(&w, labels, count);
         }

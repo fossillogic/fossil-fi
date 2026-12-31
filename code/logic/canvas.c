@@ -121,3 +121,86 @@ void fossil_fi_canvas_blit(fossil_fi_canvas_t *c,
         }
     }
 }
+
+void fossil_fi_canvas_draw_cursor(fossil_fi_canvas_t *c, int x, int y,
+                                  fossil_fi_cursor_shape_t shape,
+                                  const fossil_fi_style_t *style,
+                                  uint32_t custom_cp, bool visible)
+{
+    if (!c || !c->target || !visible) return;
+    const fossil_fi_style_t *s = style ? style : &c->default_style;
+    fossil_fi_style_t st = *s;
+
+    switch (shape) {
+    case FOSSIL_FI_CURSOR_BLOCK:
+        st.attrs |= FOSSIL_FI_ATTR_REVERSE;
+        fossil_fi_canvas_put(c, x, y, ' ', &st);
+        break;
+    case FOSSIL_FI_CURSOR_UNDERLINE:
+        st.attrs |= FOSSIL_FI_ATTR_UNDERLINE;
+        fossil_fi_canvas_put(c, x, y, ' ', &st);
+        break;
+    case FOSSIL_FI_CURSOR_BAR:
+        fossil_fi_canvas_put(c, x, y, 0x2502u, &st); /* │ */
+        break;
+    case FOSSIL_FI_CURSOR_HOLLOW:
+        fossil_fi_canvas_put(c, x, y, 0x25A1u, &st); /* □ */
+        break;
+    case FOSSIL_FI_CURSOR_CUSTOM:
+        fossil_fi_canvas_put(c, x, y, custom_cp ? custom_cp : 0x2588u, &st);
+        break;
+    default:
+        st.attrs |= FOSSIL_FI_ATTR_REVERSE;
+        fossil_fi_canvas_put(c, x, y, ' ', &st);
+        break;
+    }
+}
+
+void fossil_fi_canvas_draw_bevel(fossil_fi_canvas_t *c, int x, int y, int w, int h,
+                                 bool raised, const fossil_fi_style_t *style)
+{
+    if (!c || !c->target || w < 2 || h < 2) return;
+    const fossil_fi_style_t *base = style ? style : &c->default_style;
+    fossil_fi_style_t light = *base;
+    fossil_fi_style_t dark  = *base;
+    if (raised) {
+        light.attrs |= FOSSIL_FI_ATTR_BOLD;
+        dark.attrs  |= FOSSIL_FI_ATTR_DIM;
+        dark.attrs  &= ~FOSSIL_FI_ATTR_BOLD;
+    } else {
+        dark.attrs  |= FOSSIL_FI_ATTR_BOLD;
+        light.attrs |= FOSSIL_FI_ATTR_DIM;
+        light.attrs &= ~FOSSIL_FI_ATTR_BOLD;
+    }
+
+    /* top edge (light when raised) */
+    for (int i = 0; i < w; ++i)
+        fossil_fi_canvas_put(c, x + i, y, 0x2500u, &light); /* ─ */
+    /* bottom edge */
+    for (int i = 0; i < w; ++i)
+        fossil_fi_canvas_put(c, x + i, y + h - 1, 0x2500u, &dark);
+    /* left edge */
+    for (int i = 1; i < h - 1; ++i)
+        fossil_fi_canvas_put(c, x, y + i, 0x2502u, &light); /* │ */
+    /* right edge */
+    for (int i = 1; i < h - 1; ++i)
+        fossil_fi_canvas_put(c, x + w - 1, y + i, 0x2502u, &dark);
+
+    /* corners */
+    fossil_fi_canvas_put(c, x,         y,         0x250Cu, &light); /* ┌ */
+    fossil_fi_canvas_put(c, x + w - 1, y,         0x2510u, &light); /* ┐ */
+    fossil_fi_canvas_put(c, x,         y + h - 1, 0x2514u, &dark);  /* └ */
+    fossil_fi_canvas_put(c, x + w - 1, y + h - 1, 0x2518u, &dark);  /* ┘ */
+}
+
+void fossil_fi_canvas_draw_art(fossil_fi_canvas_t *c, int dest_x, int dest_y,
+                               const char *const *art, int rows,
+                               const fossil_fi_style_t *style)
+{
+    if (!c || !c->target || !art || rows <= 0) return;
+    for (int r = 0; r < rows; ++r) {
+        const char *line = art[r];
+        if (!line) continue;
+        fossil_fi_canvas_text(c, dest_x, dest_y + r, line, style);
+    }
+}

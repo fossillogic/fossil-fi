@@ -280,6 +280,89 @@ FOSSIL_TEST(c_test_canvas_invalid_inputs) {
     ASSUME_ITS_EQUAL_U32(back[0].codepoint, 0xDEAD);
 }
 
+// Test: Cursor drawing honors visibility and custom codepoints.
+FOSSIL_TEST(c_test_canvas_draw_cursor) {
+    fossil_fi_cell_t back[4];
+    for (int i = 0; i < 4; ++i) back[i].codepoint = 0xDEAD;
+    fossil_fi_screen_t screen = {0};
+    fossil_fi_canvas_t canvas = {0};
+    fossil_fi_style_t style = {
+        .fg = FOSSIL_FI_COLOR_CYAN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_BOLD
+    };
+
+    screen.rows = 2;
+    screen.cols = 2;
+    screen.back = back;
+    fossil_fi_canvas_init(&canvas, &screen);
+
+    fossil_fi_canvas_draw_cursor(&canvas, 0, 0, FOSSIL_FI_CURSOR_CUSTOM,
+                                 &style, '@', false);
+    ASSUME_ITS_EQUAL_U32(back[0].codepoint, 0xDEAD);
+
+    fossil_fi_canvas_draw_cursor(&canvas, 1, 0, FOSSIL_FI_CURSOR_CUSTOM,
+                                 &style, '@', true);
+    ASSUME_ITS_EQUAL_U32(back[1].codepoint, '@');
+    ASSUME_ITS_EQUAL_I32(back[1].style.fg, style.fg);
+    ASSUME_ITS_EQUAL_I32(back[1].style.attrs, style.attrs);
+}
+
+// Test: Bevel drawing modifies cells and applies raised/sunken attributes.
+FOSSIL_TEST(c_test_canvas_draw_bevel) {
+    fossil_fi_cell_t back[9];
+    for (int i = 0; i < 9; ++i) back[i].codepoint = 0xDEAD;
+    fossil_fi_screen_t screen = {0};
+    fossil_fi_canvas_t canvas = {0};
+    fossil_fi_style_t style = {
+        .fg = FOSSIL_FI_COLOR_WHITE,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = 0
+    };
+
+    screen.rows = 3;
+    screen.cols = 3;
+    screen.back = back;
+    fossil_fi_canvas_init(&canvas, &screen);
+
+    fossil_fi_canvas_draw_bevel(&canvas, 0, 0, 3, 3, true, &style);
+
+    ASSUME_NOT_EQUAL_U32(back[0].codepoint, 0xDEAD);
+    ASSUME_NOT_EQUAL_U32(back[8].codepoint, 0xDEAD);
+    ASSUME_ITS_EQUAL_I32(back[0].style.attrs, FOSSIL_FI_ATTR_BOLD);
+    ASSUME_ITS_EQUAL_I32(back[8].style.attrs, FOSSIL_FI_ATTR_DIM);
+}
+
+// Test: Art rows are drawn at consecutive canvas positions; empty rows are skipped.
+FOSSIL_TEST(c_test_canvas_draw_art) {
+    fossil_fi_cell_t back[9];
+    for (int i = 0; i < 9; ++i) back[i].codepoint = 0xDEAD;
+    fossil_fi_screen_t screen = {0};
+    fossil_fi_canvas_t canvas = {0};
+    const char *art[] = { "AB", "", "C" };
+    fossil_fi_style_t style = {
+        .fg = FOSSIL_FI_COLOR_GREEN,
+        .bg = FOSSIL_FI_COLOR_DEFAULT,
+        .attrs = FOSSIL_FI_ATTR_UNDERLINE
+    };
+
+    screen.rows = 3;
+    screen.cols = 3;
+    screen.back = back;
+    fossil_fi_canvas_init(&canvas, &screen);
+
+    fossil_fi_canvas_draw_art(&canvas, 1, 0, art, 3, &style);
+
+    ASSUME_ITS_EQUAL_U32(back[1].codepoint, 'A');
+    ASSUME_ITS_EQUAL_U32(back[2].codepoint, 'B');
+    ASSUME_ITS_EQUAL_U32(back[4].codepoint, 0xDEAD);
+    ASSUME_ITS_EQUAL_U32(back[7].codepoint, 'C');
+    ASSUME_ITS_EQUAL_I32(back[7].style.fg, style.fg);
+    ASSUME_ITS_EQUAL_I32(back[7].style.attrs, style.attrs);
+}
+
+//
+
 // * * * * * * * * * * * * * * * * * * * * * * * *
 // * Fossil Logic Test Pool
 // * * * * * * * * * * * * * * * * * * * * * * * *
@@ -293,6 +376,9 @@ FOSSIL_TEST_GROUP(c_canvas_tests) {
     FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_blit);
     FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_clipping);
     FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_invalid_inputs);
+    FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_draw_cursor);
+    FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_draw_bevel);
+    FOSSIL_ADD_TEST(c_canvas_suite, c_test_canvas_draw_art);
 
     FOSSIL_ADD_SUITE(c_canvas_suite);
 }

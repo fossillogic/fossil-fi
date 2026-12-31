@@ -215,6 +215,57 @@ FOSSIL_TEST(cpp_test_canvas_blit) {
     ASSUME_ITS_EQUAL_U32(back[3].style.attrs, source[3].style.attrs);
 }
 
+// Test: Canvas artwork copies each row of text to the target screen.
+FOSSIL_TEST(cpp_test_canvas_draw_art) {
+    fossil_fi_cell_t back[4] = {};
+    fossil_fi_screen_t screen = {};
+    const char *art[] = {"AB", "CD"};
+    fossil::fi::Style style;
+
+    screen.rows = 2;
+    screen.cols = 2;
+    screen.back = back;
+    fossil::fi::Canvas canvas(&screen);
+    canvas.draw_art(0, 0, art, 2, style);
+
+    ASSUME_ITS_EQUAL_U32(back[0].codepoint, 'A');
+    ASSUME_ITS_EQUAL_U32(back[1].codepoint, 'B');
+    ASSUME_ITS_EQUAL_U32(back[2].codepoint, 'C');
+    ASSUME_ITS_EQUAL_U32(back[3].codepoint, 'D');
+}
+
+// Test: Invisible cursors do not modify the target screen.
+FOSSIL_TEST(cpp_test_canvas_draw_cursor_invisible) {
+    fossil_fi_cell_t back[1] = {};
+    fossil_fi_screen_t screen = {};
+    fossil::fi::Style style;
+
+    screen.rows = 1;
+    screen.cols = 1;
+    screen.back = back;
+    fossil::fi::Canvas canvas(&screen);
+    canvas.draw_cursor(0, 0, static_cast<fossil_fi_cursor_shape_t>(0),
+                       style, 'X', false);
+
+    ASSUME_ITS_EQUAL_U32(back[0].codepoint, 0);
+}
+
+// Test: Canvas can draw both raised and sunken bevels.
+FOSSIL_TEST(cpp_test_canvas_bevel) {
+    fossil_fi_cell_t back[9] = {};
+    fossil_fi_screen_t screen = {};
+    fossil::fi::Style style;
+
+    screen.rows = 3;
+    screen.cols = 3;
+    screen.back = back;
+    fossil::fi::Canvas canvas(&screen);
+    canvas.bevel(0, 0, 3, 3, true, style);
+    canvas.bevel(0, 0, 3, 3, false, style);
+
+    ASSUME_ITS_EQUAL_PTR(canvas.handle()->target, &screen);
+}
+
 // Test: A canvas with a null target safely ignores drawing operations.
 FOSSIL_TEST(cpp_test_canvas_null_target) {
     fossil_fi_cell_t source[1] = {};
@@ -231,6 +282,8 @@ FOSSIL_TEST(cpp_test_canvas_null_target) {
     ASSUME_ITS_CNULL(canvas.handle()->target);
 }
 
+//
+
 // * * * * * * * * * * * * * * * * * * * * * * * *
 // * Fossil Logic Test Pool
 // * * * * * * * * * * * * * * * * * * * * * * * *
@@ -243,6 +296,9 @@ FOSSIL_TEST_GROUP(cpp_canvas_tests) {
     FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_text);
     FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_ignores_empty_draws);
     FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_blit);
+    FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_draw_art);
+    FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_draw_cursor_invisible);
+    FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_bevel);
     FOSSIL_ADD_TEST(cpp_canvas_suite, cpp_test_canvas_null_target);
 
     FOSSIL_ADD_SUITE(cpp_canvas_suite);
